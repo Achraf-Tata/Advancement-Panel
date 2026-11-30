@@ -12,6 +12,7 @@
     <script defer src="js/data/sections-patterns.js"></script>
     <script defer src="js/data/sections-engineering.js"></script>
     <script defer src="js/state/store.js"></script>
+    <script defer src="js/sync/github-sync.js"></script>
     <script defer src="js/ui/renderer.js"></script>
     <script defer src="js/app.js"></script>
 </head>
@@ -28,6 +29,12 @@
         <div class="nav-section-label">Sections</div>
         <nav class="sidebar-nav" id="sidebarNav"></nav>
         <div class="sidebar-footer">
+            <button type="button" id="openSyncModalBtn" class="sidebar-action primary">
+                <span class="action-icon">&#9729;</span>GitHub Sync
+            </button>
+            <button type="button" id="syncNowBtn" class="sidebar-action">
+                <span class="action-icon">&#8635;</span>Sync Now
+            </button>
             <button type="button" id="exportJsonBtn" class="sidebar-action">
                 <span class="action-icon">&#8681;</span>Export JSON
             </button>
@@ -55,6 +62,10 @@
                 </div>
             </div>
             <div class="topbar-meta">
+                <button type="button" id="syncStatusPill" class="sync-pill sync-off" title="Configure GitHub Sync">
+                    <span class="sync-dot"></span>
+                    <span id="syncStatusText">Local Only</span>
+                </button>
                 <span class="meta-pill pill-done"><span id="topDone">0</span> Done</span>
                 <span class="meta-pill pill-working"><span id="topWorking">0</span> Working On It</span>
                 <span class="meta-pill pill-missing"><span id="topMissing">0</span> Missing</span>
@@ -155,6 +166,96 @@
             <div id="tasksContainer" class="tasks-container"></div>
 
         </main>
+    </div>
+
+    <div id="syncModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle" hidden>
+        <div class="sync-modal">
+            <div class="sync-modal-header">
+                <div>
+                    <h2 id="syncModalTitle">GitHub Sync</h2>
+                    <p class="sync-modal-sub">Share task statuses, assignees, and notes across browsers via GitHub.</p>
+                </div>
+                <button type="button" id="closeSyncModalBtn" class="modal-close-btn" aria-label="Close">&times;</button>
+            </div>
+
+            <div class="sync-modal-body">
+                <div class="sync-field">
+                    <span class="sync-label">Storage Mode</span>
+                    <div class="sync-mode-tabs" role="tablist">
+                        <button type="button" class="sync-mode-tab active" data-sync-mode="repo">GitHub Repository</button>
+                        <button type="button" class="sync-mode-tab" data-sync-mode="gist">GitHub Gist</button>
+                    </div>
+                </div>
+
+                <div class="sync-grid-2">
+                    <label class="sync-field">
+                        <span class="sync-label">Your Name (optional)</span>
+                        <input type="text" id="syncUserName" class="sync-input" placeholder="e.g. Achraf">
+                    </label>
+                    <label class="sync-check-wrap sync-check-inline">
+                        <input type="checkbox" id="syncAutoAssign" checked>
+                        <span>Auto-assign me on "Working On It"</span>
+                    </label>
+                </div>
+
+                <div id="syncRepoFields" class="sync-mode-panel">
+                    <label class="sync-field">
+                        <span class="sync-label">Repository (owner/repo)</span>
+                        <input type="text" id="syncRepoInput" class="sync-input" placeholder="Achraf-Tata/Advancement-Panel">
+                    </label>
+                    <div class="sync-grid-2">
+                        <label class="sync-field">
+                            <span class="sync-label">Branch</span>
+                            <input type="text" id="syncBranchInput" class="sync-input" placeholder="main">
+                        </label>
+                        <label class="sync-field">
+                            <span class="sync-label">JSON File Path</span>
+                            <input type="text" id="syncFilePathInput" class="sync-input" placeholder="refactoring-advancement.json">
+                        </label>
+                    </div>
+                </div>
+
+                <div id="syncGistFields" class="sync-mode-panel" hidden>
+                    <label class="sync-field">
+                        <span class="sync-label">Gist ID</span>
+                        <div class="sync-input-row">
+                            <input type="text" id="syncGistIdInput" class="sync-input" placeholder="Paste shared Gist ID">
+                            <button type="button" id="createGistBtn" class="sync-btn secondary">Create Gist</button>
+                        </div>
+                    </label>
+                    <label class="sync-field">
+                        <span class="sync-label">Filename</span>
+                        <input type="text" id="syncGistFilenameInput" class="sync-input" placeholder="refactoring-advancement.json">
+                    </label>
+                </div>
+
+                <label class="sync-field">
+                    <span class="sync-label">GitHub Personal Access Token (PAT)</span>
+                    <div class="sync-input-row">
+                        <input type="password" id="syncTokenInput" class="sync-input" placeholder="ghp_... or github_pat_..." autocomplete="off">
+                        <button type="button" id="toggleTokenBtn" class="sync-btn secondary">Show</button>
+                    </div>
+                    <span class="sync-hint">
+                        Stored only in your browser's localStorage. Needs <code>Contents: Read &amp; write</code> (Repo) or <code>gist</code> (Gist) scope to push updates. Public repos can pull read-only without a token.
+                    </span>
+                </label>
+
+                <label class="sync-check-wrap">
+                    <input type="checkbox" id="syncAutoSyncInput" checked>
+                    <span>Auto-push local edits and auto-pull partner updates every 20s</span>
+                </label>
+
+                <div id="syncModalStatus" class="sync-modal-status">Status: Local Only</div>
+            </div>
+
+            <div class="sync-modal-footer">
+                <button type="button" id="disconnectSyncBtn" class="sync-btn danger-outline">Disconnect</button>
+                <div class="sync-footer-right">
+                    <button type="button" id="pullOnlyBtn" class="sync-btn secondary">Pull Only</button>
+                    <button type="button" id="saveSyncBtn" class="sync-btn primary">Save &amp; Sync</button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>

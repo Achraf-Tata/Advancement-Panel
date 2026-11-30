@@ -256,7 +256,30 @@ window.GMS.renderer = (function () {
       btn.addEventListener("click", e => {
         e.stopPropagation();
         const newStatus = btn.dataset.status;
-        store.updateTaskState(task.id, { status: newStatus });
+        const patch = { status: newStatus };
+
+        const syncCfg = window.GMS.githubSync ? window.GMS.githubSync.getConfig() : null;
+        const curState = store.getTaskState(task.id);
+        let assigneeUpdated = false;
+        if (
+          newStatus === "WORKING ON IT" &&
+          syncCfg &&
+          syncCfg.autoAssignOnWorking &&
+          syncCfg.userName &&
+          syncCfg.userName.trim() &&
+          !curState.assignee.trim()
+        ) {
+          patch.assignee = syncCfg.userName.trim();
+          assigneeUpdated = true;
+        }
+
+        store.updateTaskState(task.id, patch);
+
+        if (assigneeUpdated) {
+          const assigneeEl = card.querySelector(".assignee-field");
+          if (assigneeEl) assigneeEl.value = patch.assignee;
+          populateAssigneeFilter(store);
+        }
 
         card.dataset.done = newStatus === "DONE" ? "true" : "false";
         card.querySelectorAll(".status-btn").forEach(b => {

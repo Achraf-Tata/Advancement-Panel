@@ -12,6 +12,7 @@ window.GMS.store = (function () {
   ];
 
   let taskState = {};
+  let onChangeCallback = null;
   const expandedTaskIds = new Set();
   const collapsedSectionIds = new Set();
   const filters = {
@@ -45,15 +46,25 @@ window.GMS.store = (function () {
 
   function getTaskState(id) {
     if (!taskState[id]) {
-      taskState[id] = { status: "MISSING", assignee: "", notes: "" };
+      taskState[id] = { status: "MISSING", assignee: "", notes: "", updatedAt: 0 };
     }
     return taskState[id];
   }
 
-  function updateTaskState(id, patch) {
+  function setOnChange(cb) {
+    onChangeCallback = typeof cb === "function" ? cb : null;
+  }
+
+  function updateTaskState(id, patch, options = {}) {
     const current = getTaskState(id);
     Object.assign(current, patch);
+    if (!options.preserveTimestamp && patch.updatedAt === undefined) {
+      current.updatedAt = Date.now();
+    }
     save();
+    if (!options.silent && onChangeCallback) {
+      onChangeCallback(id, current);
+    }
   }
 
   function getStats() {
@@ -106,6 +117,22 @@ window.GMS.store = (function () {
     return true;
   }
 
+  function normalizeEntry(entry) {
+    if (!entry || typeof entry !== "object") {
+      return { status: "MISSING", assignee: "", notes: "", updatedAt: 0 };
+    }
+    return {
+      status: VALID_STATUSES.includes(entry.status) ? entry.status : "MISSING",
+      assignee: typeof entry.assignee === "string" ? entry.assignee : "",
+      notes: typeof entry.notes === "string" ? entry.notes : "",
+      updatedAt: typeof entry.updatedAt === "number" && Number.isFinite(entry.updatedAt) ? entry.updatedAt : 0
+    };
+  }
+
+  function entriesEqual(a, b) {
+    return a.status === b.status && a.assignee === b.assignee && a.notes === b.notes;
+  }
+
   function exportJson() {
     const output = {};
     allTasks().forEach(t => {
@@ -119,17 +146,52 @@ window.GMS.store = (function () {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error("Invalid JSON structure.");
     }
+    const now = Date.now();
     Object.keys(parsed).forEach(id => {
       const entry = parsed[id];
       if (entry && typeof entry === "object") {
-        taskState[id] = {
-          status: VALID_STATUSES.includes(entry.status) ? entry.status : "MISSING",
-          assignee: typeof entry.assignee === "string" ? entry.assignee : "",
-          notes: typeof entry.notes === "string" ? entry.notes : ""
-        };
+        const normalized = normalizeEntry(entry);
+        if (!normalized.updatedAt) normalized.updatedAt = now;
+        taskState[id] = normalized;
       }
     });
     save();
+    if (onChangeCallback) onChangeCallback(null, null);
+  }
+
+  function mergeState(remoteObj, options = {}) {
+    if (!remoteObj || typeof remoteObj !== "object" || Array.isArray(remoteObj)) {
+      throw new Error("Invalid remote JSON structure.");
+    }
+    let changed = false;
+    const validIds = new Set(allTasks().map(t => t.id));
+
+    Object.keys(remoteObj).forEach(id => {
+      if (!validIds.has(id) && !taskState[id]) return;
+      const remote = normalizeEntry(remoteObj[id]);
+      const local = normalizeEntry(taskState[id]);
+      const isLocalEmpty =
+        local.status === "MISSING" && !local.assignee && !local.notes && local.updatedAt === 0;
+      const isRemoteNonEmpty =
+        remote.status !== "MISSING" || Boolean(remote.assignee) || Boolean(remote.notes);
+
+      const shouldTakeRemote =
+        remote.updatedAt > local.updatedAt ||
+        (isLocalEmpty && isRemoteNonEmpty) ||
+        (options.preferRemoteOnTie && remote.updatedAt === local.updatedAt && !entriesEqual(local, remote));
+
+      if (shouldTakeRemote && (!entriesEqual(local, remote) || remote.updatedAt !== local.updatedAt)) {
+        taskState[id] = remote;
+        if (!entriesEqual(local, remote)) {
+          changed = true;
+        }
+      }
+    });
+
+    if (changed) {
+      save();
+    }
+    return { changed };
   }
 
   function exportMarkdown() {
@@ -155,9 +217,16 @@ window.GMS.store = (function () {
   }
 
   function resetAll() {
-    taskState = {};
+    const now = Date.now();
+    allTasks().forEach(t => {
+      const cur = getTaskState(t.id);
+      if (cur.status !== "MISSING" || cur.assignee || cur.notes) {
+        taskState[t.id] = { status: "MISSING", assignee: "", notes: "", updatedAt: now };
+      }
+    });
     expandedTaskIds.clear();
     save();
+    if (onChangeCallback) onChangeCallback(null, null);
   }
 
   return {
@@ -166,6 +235,8 @@ window.GMS.store = (function () {
     allTasks,
     getTaskState,
     updateTaskState,
+    setOnChange,
+    mergeState,
     getStats,
     getAssignees,
     taskMatchesFilters,
